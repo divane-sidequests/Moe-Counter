@@ -2,8 +2,8 @@
 
 Usage: python profile-age/render.py OUT.png
 Each digit sits on its own flip-clock card. The animation shows yesterday's
-number, flips the changed digits over to today's, then a pair of eyes opens
-beside the caption and a soft gleam slides across the cards before it loops. Join date: AniList createdAt 1615107922.
+number, flips the changed digits over to today's, while a pair of animated
+eyes (eyes.gif) plays beside the caption and a soft gleam slides across the cards. Join date: AniList createdAt 1615107922.
 """
 import datetime
 import math
@@ -33,37 +33,63 @@ FONT.set_variation_by_axes([500])
 
 
 EYES_H, EYES_GAP = 80, 14
-_eyes_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eyes.png")
-EYES = None
-if os.path.exists(_eyes_path):
-    _e = Image.open(_eyes_path).convert("RGBA")
-    EYES = _e.resize((round(_e.width * EYES_H / _e.height), EYES_H), Image.LANCZOS)
+TICK = 40  # ms per frame; the eyes gif runs at 25 fps
+_eyes_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eyes.gif")
 
 
-def caption(img, eyes=0.0):
-    """Caption text, with the eyes (if any) faded in to `eyes` (0..1) just after it."""
+def _load_eyes():
+    """Frames of the eyes gif, black background removed, cropped and sized to the caption."""
+    if not os.path.exists(_eyes_path):
+        return []
+    import numpy as np
+    from PIL import ImageSequence
+    raw = [f.convert("RGB") for f in ImageSequence.Iterator(Image.open(_eyes_path))]
+    alphas = []
+    for f in raw:
+        a = np.asarray(f).astype(float)
+        red = np.clip((a[..., 0] - np.maximum(a[..., 1], a[..., 2])) / 150, 0, 1)
+        alphas.append(Image.fromarray((red * 255).astype("uint8")))
+    box = None
+    for m in alphas:
+        bb = m.point(lambda v: 255 if v > 20 else 0).getbbox()
+        if bb:
+            box = bb if box is None else (min(box[0], bb[0]), min(box[1], bb[1]), max(box[2], bb[2]), max(box[3], bb[3]))
+    box = (box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8)
+    out = []
+    for m in alphas:
+        e = Image.new("RGBA", m.size, (214, 20, 58, 255))
+        e.putalpha(m)
+        e = e.crop(box)
+        out.append(e.resize((round(e.width * EYES_H / e.height), EYES_H), Image.LANCZOS))
+    return out
+
+
+EYES = _load_eyes()
+EYES_W = EYES[0].width if EYES else 0
+
+
+def caption(img, tick=None):
+    """Caption text, with frame `tick` of the eyes gif just after it."""
     d = ImageDraw.Draw(img)
     widths = [d.textlength(ch, font=FONT) for ch in CAPTION]
     text_w = sum(widths) + CAP_SPACING * (len(CAPTION) - 1)
-    total = text_w + (EYES_GAP + EYES.width if EYES else 0)
+    total = text_w + (EYES_GAP + EYES_W if EYES else 0)
     x = (img.width - total) / 2
     y = H + CAP_SIZE // 2 + 4
     for ch, w in zip(CAPTION, widths):
         d.text((x, y), ch, font=FONT, fill=CAP_COLOUR, anchor="lm")
         x += w + CAP_SPACING
-    if EYES and eyes > 0:
-        e = EYES.copy()
-        e.putalpha(e.getchannel("A").point(lambda v: int(v * eyes)))
-        img.alpha_composite(e, (int(x - CAP_SPACING + EYES_GAP), int(y - EYES_H / 2 - 2)))
+    if EYES and tick is not None:
+        img.alpha_composite(EYES[tick % len(EYES)], (int(x - CAP_SPACING + EYES_GAP), int(y - EYES_H / 2 - 2)))
 
 
-def strip(cards, eyes=0.0):
+def strip(cards, tick=None):
     out = Image.new("RGBA", (len(cards) * W + (len(cards) - 1) * GAP, H + max(CAP_SIZE, EYES_H) + 6))
     for i, t in enumerate(cards):
         layer = Image.new("RGBA", out.size)
         layer.paste(t, (i * (W + GAP), 0))
         out = Image.alpha_composite(out, layer)
-    caption(out, eyes)
+    caption(out, tick)
     return out
 
 
@@ -121,46 +147,34 @@ def sheen(img, t):
     return Image.alpha_composite(img, light)
 
 
-frames, durs = [], []
-frames.append(strip([card(c, 0) for c in old]))  # yesterday
-durs.append(900)
+# One loop = one pass of the eyes gif (120 frames x 40 ms = 4.8 s), so both stay in step.
+LOOP = len(EYES) or 120
+FLIP_AT, STEPS = 15, 10            # yesterday for 0.6 s, then the flip
+GLEAM_AT, GLEAM_N = 60, 16         # a soft gleam slides across the cards
 changed = [i for i in range(len(new)) if old[i] != new[i]]
-STEPS = 9
-for s in range(STEPS + 3 * (len(changed) - 1) + 1):  # flip right to left, staggered
-    row = []
-    for i in range(len(new)):
-        if i not in changed:
-            row.append(card(new[i], 0))
-            continue
-        p = (s - 3 * (len(changed) - 1 - changed.index(i))) / STEPS
-        if p <= 0:
-            row.append(card(old[i], 0))
-        elif p >= 1:
-            row.append(card(new[i], 0))
-        else:
-            row.append(flipframe(card(old[i], 0), card(new[i], 0), p))
-    frames.append(strip(row))
-    durs.append(45)
-cards_today = [card(c, 0) for c in new]
-today = strip(cards_today)
-frames.append(today)
-durs.append(500)
-for i in range(1, 7):  # the eyes open up beside the caption
-    frames.append(strip(cards_today, i / 6))
-    durs.append(70)
-lit = strip(cards_today, 1)
-frames.append(lit)
-durs.append(700)
-N = 16
-for i in range(1, N):  # a gleam slides across
-    frames.append(sheen(lit, i / N))
-    durs.append(50)
-frames.append(lit)
-durs.append(1700)
-for i in range(5, -1, -1):  # and fade back into the dark
-    frames.append(strip(cards_today, i / 6))
-    durs.append(70)
-durs[-1] = 300
+flip_len = STEPS + 3 * (len(changed) - 1)
+cards_old = [card(c, 0) for c in old]
+cards_new = [card(c, 0) for c in new]
+frames, durs = [], []
+for t in range(LOOP):
+    s = t - FLIP_AT
+    if s < 0:
+        row = cards_old
+    elif s <= flip_len:
+        row = []
+        for i in range(len(new)):
+            if i not in changed:
+                row.append(cards_new[i])
+                continue
+            p = (s - 3 * (len(changed) - 1 - changed.index(i))) / STEPS
+            row.append(cards_old[i] if p <= 0 else cards_new[i] if p >= 1 else flipframe(cards_old[i], cards_new[i], p))
+    else:
+        row = cards_new
+    img = strip(row, t)
+    if GLEAM_AT < t < GLEAM_AT + GLEAM_N:
+        img = sheen(img, (t - GLEAM_AT) / GLEAM_N)
+    frames.append(img)
+    durs.append(TICK)
 
 frames[0].save(sys.argv[1], save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=0, blend=0)
 print(f"{days} days, {len(frames)} frames -> {sys.argv[1]}")
