@@ -34,7 +34,7 @@ FONT.set_variation_by_axes([500])
 
 EYES_H, EYES_GAP = 66, 12
 TICK = 40  # ms per frame; the eyes gif runs at 25 fps
-EYES_TILT = -18.8          # degrees; turns the gif so both eyes are level
+EYES_TILT = -11.0          # degrees; turns the gif so both eyes are level
 EYES_CENTRE = (394, 287)   # midpoint between the irises in the gif
 EYES_MID = 0.5
 _eyes_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eyes.gif")
