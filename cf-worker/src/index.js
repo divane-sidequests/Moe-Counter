@@ -49,7 +49,7 @@ export default {
     const stub = env.COUNTER.get(env.COUNTER.idFromName(name));
     const count = offset + (url.searchParams.has("peek") ? await stub.peek() : await stub.hit());
 
-    const padding = Math.min(Math.max(parseInt(url.searchParams.get("padding") ?? "7", 10) || 0, 0), 12);
+    const padding = Math.min(Math.max(parseInt(url.searchParams.get("padding") ?? "0", 10) || 0, 0), 12);
     const scale = Math.min(Math.max(parseFloat(url.searchParams.get("scale") ?? "0.5") || 0.5, 0.1), 2);
 
     return new Response(svg(count, padding, scale), {
