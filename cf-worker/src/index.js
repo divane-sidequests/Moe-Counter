@@ -15,16 +15,19 @@ export class Counter extends DurableObject {
 
 function svg(count, padding, scale) {
   const chars = String(count).padStart(padding, "0").split("");
-  let x = 0;
-  let height = 0;
+  if (DIGITS._start) chars.unshift("_start");
+  if (DIGITS._end) chars.push("_end");
+  const height = Math.max(...chars.map((c) => DIGITS[c].h * scale));
+  const id = (c) => "d" + c.replace(/_/g, "");
   const defs = [...new Set(chars)]
-    .map((c) => `<image id="d${c}" width="${DIGITS[c].w * scale}" height="${DIGITS[c].h * scale}" href="${DIGITS[c].data}"/>`)
+    .map((c) => `<image id="${id(c)}" width="${DIGITS[c].w * scale}" height="${DIGITS[c].h * scale}" href="${DIGITS[c].data}"/>`)
     .join("");
+  let x = 0;
   const uses = chars
     .map((c) => {
-      const u = `<use x="${x}" y="0" href="#d${c}"/>`;
+      // bottom-align so taller bookends rise above the digits
+      const u = `<use x="${x}" y="${height - DIGITS[c].h * scale}" href="#${id(c)}"/>`;
       x += DIGITS[c].w * scale;
-      height = Math.max(height, DIGITS[c].h * scale);
       return u;
     })
     .join("");
