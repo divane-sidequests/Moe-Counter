@@ -5,8 +5,8 @@ compatibility_date = "2025-06-01"
 [vars]
 # Only these counter names are served (comma-separated). Stops others from using your counter.
 ALLOWED_NAMES = "divane"
-# Starting number for a brand-new counter, so your old count carries over.
-INITIAL_COUNT = "0"
+# Added to the displayed count, so your old counter's total carries over.
+COUNT_OFFSET = "0"
 
 [[durable_objects.bindings]]
 name = "COUNTER"

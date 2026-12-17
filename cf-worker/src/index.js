@@ -3,14 +3,13 @@ import { DIGITS } from "./digits.js";
 
 // One Durable Object per counter name keeps each count consistent.
 export class Counter extends DurableObject {
-  async hit(initial) {
-    let n = (await this.ctx.storage.get("count")) ?? initial;
-    n += 1;
+  async hit() {
+    const n = ((await this.ctx.storage.get("count")) ?? 0) + 1;
     await this.ctx.storage.put("count", n);
     return n;
   }
-  async peek(initial) {
-    return (await this.ctx.storage.get("count")) ?? initial;
+  async peek() {
+    return (await this.ctx.storage.get("count")) ?? 0;
   }
 }
 
@@ -42,9 +41,10 @@ export default {
     const allowed = (env.ALLOWED_NAMES || "").split(",").map((s) => s.trim()).filter(Boolean);
     if (allowed.length && !allowed.includes(name)) return new Response("unknown counter", { status: 403 });
 
-    const initial = Number(env.INITIAL_COUNT || 0);
+    // COUNT_OFFSET is added on display, so the old counter's total carries over at any time.
+    const offset = Number(env.COUNT_OFFSET || 0);
     const stub = env.COUNTER.get(env.COUNTER.idFromName(name));
-    const count = url.searchParams.has("peek") ? await stub.peek(initial) : await stub.hit(initial);
+    const count = offset + (url.searchParams.has("peek") ? await stub.peek() : await stub.hit());
 
     const padding = Math.min(Math.max(parseInt(url.searchParams.get("padding") ?? "7", 10) || 0, 0), 12);
     const scale = Math.min(Math.max(parseFloat(url.searchParams.get("scale") ?? "0.5") || 0.5, 0.1), 2);
