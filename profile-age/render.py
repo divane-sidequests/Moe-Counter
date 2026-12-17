@@ -14,11 +14,21 @@ out = sys.argv[1]
 theme = sys.argv[2] if len(sys.argv) > 2 else "divane"
 
 days = (datetime.datetime.now(datetime.timezone.utc).date() - JOINED).days
-tiles = [Image.open(f"assets/theme/{theme}/{d}.png").convert("RGBA") for d in str(days)]
-img = Image.new("RGBA", (sum(t.width for t in tiles), max(t.height for t in tiles)))
-x = 0
-for t in tiles:
-    img.paste(t, (x, img.height - t.height), t)
-    x += t.width
+STEP = 120  # px between digit starts; tiles are 176 wide, so neighbours overlap a little
+
+
+def tile(d):
+    t = Image.open(f"assets/theme/{theme}/{d}.png").convert("RGBA")
+    # square the alpha so the glow stays as soft as in the first version
+    t.putalpha(t.getchannel("A").point(lambda a: a * a // 255))
+    return t
+
+
+tiles = [tile(d) for d in str(days)]
+img = Image.new("RGBA", (STEP * (len(tiles) - 1) + tiles[-1].width, max(t.height for t in tiles)))
+for i, t in enumerate(tiles):
+    layer = Image.new("RGBA", img.size)
+    layer.paste(t, (i * STEP, img.height - t.height))
+    img = Image.alpha_composite(img, layer)
 img.save(out, optimize=True)
 print(f"{days} days -> {out}")
