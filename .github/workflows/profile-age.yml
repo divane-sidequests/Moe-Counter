@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pillow
-      - run: mkdir -p out && python profile-age/render.py out/days.png divane
+      - run: mkdir -p out && python profile-age/render.py out/days.png
       - name: Publish to the profile-age branch
         run: |
           cd out
