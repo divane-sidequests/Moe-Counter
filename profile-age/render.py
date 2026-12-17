@@ -32,8 +32,11 @@ FONT = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)
 FONT.set_variation_by_axes([500])
 
 
-EYES_H, EYES_GAP = 80, 14
+EYES_H, EYES_GAP = 66, 12
 TICK = 40  # ms per frame; the eyes gif runs at 25 fps
+EYES_TILT = -18.8          # degrees; turns the gif so both eyes are level
+EYES_CENTRE = (394, 287)   # midpoint between the irises in the gif
+EYES_MID = 0.5
 _eyes_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eyes.gif")
 
 
@@ -48,13 +51,17 @@ def _load_eyes():
     for f in raw:
         a = np.asarray(f).astype(float)
         red = np.clip((a[..., 0] - np.maximum(a[..., 1], a[..., 2])) / 150, 0, 1)
-        alphas.append(Image.fromarray((red * 255).astype("uint8")))
+        m = Image.fromarray((red * 255).astype("uint8"))
+        # level the eyes: the two irises sit at about (259, 333) and (529, 241)
+        alphas.append(m.rotate(EYES_TILT, resample=Image.BICUBIC, center=EYES_CENTRE))
     box = None
     for m in alphas:
         bb = m.point(lambda v: 255 if v > 20 else 0).getbbox()
         if bb:
             box = bb if box is None else (min(box[0], bb[0]), min(box[1], bb[1]), max(box[2], bb[2]), max(box[3], bb[3]))
     box = (box[0] - 8, box[1] - 8, box[2] + 8, box[3] + 8)
+    global EYES_MID
+    EYES_MID = (EYES_CENTRE[1] - box[1]) / (box[3] - box[1])  # iris line, as a fraction of the height
     out = []
     for m in alphas:
         e = Image.new("RGBA", m.size, (214, 20, 58, 255))
@@ -80,7 +87,7 @@ def caption(img, tick=None):
         d.text((x, y), ch, font=FONT, fill=CAP_COLOUR, anchor="lm")
         x += w + CAP_SPACING
     if EYES and tick is not None:
-        img.alpha_composite(EYES[tick % len(EYES)], (int(x - CAP_SPACING + EYES_GAP), int(y - EYES_H / 2 - 2)))
+        img.alpha_composite(EYES[tick % len(EYES)], (int(x - CAP_SPACING + EYES_GAP), int(y - EYES_H * EYES_MID)))
 
 
 def strip(cards, tick=None):
