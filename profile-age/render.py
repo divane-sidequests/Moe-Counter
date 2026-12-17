@@ -10,7 +10,7 @@ import math
 import os
 import sys
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(__file__))
 import cards as F  # noqa: E402
@@ -26,12 +26,29 @@ new = str(days)
 old = str(days - 1).rjust(len(new), " ")
 
 
+CAPTION = "DAYS ON ANILIST"
+CAP_SIZE, CAP_SPACING, CAP_COLOUR = 34, 12, (150, 163, 182)
+FONT = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)), "Cinzel.ttf"), CAP_SIZE)
+FONT.set_variation_by_axes([500])
+
+
+def caption(img):
+    d = ImageDraw.Draw(img)
+    widths = [d.textlength(ch, font=FONT) for ch in CAPTION]
+    x = (img.width - (sum(widths) + CAP_SPACING * (len(CAPTION) - 1))) / 2
+    y = H + CAP_SIZE // 2 + 4
+    for ch, w in zip(CAPTION, widths):
+        d.text((x, y), ch, font=FONT, fill=CAP_COLOUR, anchor="lm")
+        x += w + CAP_SPACING
+
+
 def strip(cards):
-    out = Image.new("RGBA", (len(cards) * W + (len(cards) - 1) * GAP, H))
+    out = Image.new("RGBA", (len(cards) * W + (len(cards) - 1) * GAP, H + CAP_SIZE + 30))
     for i, t in enumerate(cards):
         layer = Image.new("RGBA", out.size)
         layer.paste(t, (i * (W + GAP), 0))
         out = Image.alpha_composite(out, layer)
+    caption(out)
     return out
 
 
@@ -81,7 +98,9 @@ def sheen(img, t):
     for i in range(-70, 71):
         a = int(34 * (1 - abs(i) / 70) ** 2)
         d.line([(x + i, 0), (x + i - h * 0.6, h)], fill=a)
-    mask = ImageChops.multiply(band, img.getchannel("A").point(lambda v: 255 if v > 250 else 0))
+    cards_only = img.getchannel("A").point(lambda v: 255 if v > 250 else 0)
+    ImageDraw.Draw(cards_only).rectangle((0, H, w, h), fill=0)
+    mask = ImageChops.multiply(band, cards_only)
     light = Image.new("RGBA", (w, h), (220, 230, 245, 255))
     light.putalpha(mask)
     return Image.alpha_composite(img, light)
