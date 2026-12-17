@@ -2,8 +2,8 @@
 
 Usage: python profile-age/render.py OUT.png
 Each digit sits on its own flip-clock card. The animation shows yesterday's
-number, flips the changed digits over to today's, then a soft gleam slides
-across the cards before it loops. Join date: AniList createdAt 1615107922.
+number, flips the changed digits over to today's, then a pair of eyes opens
+beside the caption and a soft gleam slides across the cards before it loops. Join date: AniList createdAt 1615107922.
 """
 import datetime
 import math
@@ -32,23 +32,38 @@ FONT = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)
 FONT.set_variation_by_axes([500])
 
 
-def caption(img):
+EYES_H, EYES_GAP = 80, 14
+_eyes_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "eyes.png")
+EYES = None
+if os.path.exists(_eyes_path):
+    _e = Image.open(_eyes_path).convert("RGBA")
+    EYES = _e.resize((round(_e.width * EYES_H / _e.height), EYES_H), Image.LANCZOS)
+
+
+def caption(img, eyes=0.0):
+    """Caption text, with the eyes (if any) faded in to `eyes` (0..1) just after it."""
     d = ImageDraw.Draw(img)
     widths = [d.textlength(ch, font=FONT) for ch in CAPTION]
-    x = (img.width - (sum(widths) + CAP_SPACING * (len(CAPTION) - 1))) / 2
+    text_w = sum(widths) + CAP_SPACING * (len(CAPTION) - 1)
+    total = text_w + (EYES_GAP + EYES.width if EYES else 0)
+    x = (img.width - total) / 2
     y = H + CAP_SIZE // 2 + 4
     for ch, w in zip(CAPTION, widths):
         d.text((x, y), ch, font=FONT, fill=CAP_COLOUR, anchor="lm")
         x += w + CAP_SPACING
+    if EYES and eyes > 0:
+        e = EYES.copy()
+        e.putalpha(e.getchannel("A").point(lambda v: int(v * eyes)))
+        img.alpha_composite(e, (int(x - CAP_SPACING + EYES_GAP), int(y - EYES_H / 2 - 2)))
 
 
-def strip(cards):
-    out = Image.new("RGBA", (len(cards) * W + (len(cards) - 1) * GAP, H + CAP_SIZE + 30))
+def strip(cards, eyes=0.0):
+    out = Image.new("RGBA", (len(cards) * W + (len(cards) - 1) * GAP, H + max(CAP_SIZE, EYES_H) + 6))
     for i, t in enumerate(cards):
         layer = Image.new("RGBA", out.size)
         layer.paste(t, (i * (W + GAP), 0))
         out = Image.alpha_composite(out, layer)
-    caption(out)
+    caption(out, eyes)
     return out
 
 
@@ -126,15 +141,26 @@ for s in range(STEPS + 3 * (len(changed) - 1) + 1):  # flip right to left, stagg
             row.append(flipframe(card(old[i], 0), card(new[i], 0), p))
     frames.append(strip(row))
     durs.append(45)
-today = strip([card(c, 0) for c in new])
+cards_today = [card(c, 0) for c in new]
+today = strip(cards_today)
 frames.append(today)
-durs.append(1400)
+durs.append(500)
+for i in range(1, 7):  # the eyes open up beside the caption
+    frames.append(strip(cards_today, i / 6))
+    durs.append(70)
+lit = strip(cards_today, 1)
+frames.append(lit)
+durs.append(700)
 N = 16
 for i in range(1, N):  # a gleam slides across
-    frames.append(sheen(today, i / N))
+    frames.append(sheen(lit, i / N))
     durs.append(50)
-frames.append(today)
-durs.append(2200)
+frames.append(lit)
+durs.append(1700)
+for i in range(5, -1, -1):  # and fade back into the dark
+    frames.append(strip(cards_today, i / 6))
+    durs.append(70)
+durs[-1] = 300
 
 frames[0].save(sys.argv[1], save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=0, blend=0)
 print(f"{days} days, {len(frames)} frames -> {sys.argv[1]}")
