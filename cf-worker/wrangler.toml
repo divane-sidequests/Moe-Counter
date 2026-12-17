@@ -1,0 +1,17 @@
+name = "divane-counter"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# Only these counter names are served (comma-separated). Stops others from using your counter.
+ALLOWED_NAMES = "divane"
+# Starting number for a brand-new counter, so your old count carries over.
+INITIAL_COUNT = "0"
+
+[[durable_objects.bindings]]
+name = "COUNTER"
+class_name = "Counter"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Counter"]

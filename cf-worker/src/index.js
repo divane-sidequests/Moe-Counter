@@ -1,0 +1,59 @@
+import { DurableObject } from "cloudflare:workers";
+import { DIGITS } from "./digits.js";
+
+// One Durable Object per counter name keeps each count consistent.
+export class Counter extends DurableObject {
+  async hit(initial) {
+    let n = (await this.ctx.storage.get("count")) ?? initial;
+    n += 1;
+    await this.ctx.storage.put("count", n);
+    return n;
+  }
+  async peek(initial) {
+    return (await this.ctx.storage.get("count")) ?? initial;
+  }
+}
+
+function svg(count, padding, scale) {
+  const chars = String(count).padStart(padding, "0").split("");
+  let x = 0;
+  let height = 0;
+  const defs = [...new Set(chars)]
+    .map((c) => `<image id="d${c}" width="${DIGITS[c].w * scale}" height="${DIGITS[c].h * scale}" href="${DIGITS[c].data}"/>`)
+    .join("");
+  const uses = chars
+    .map((c) => {
+      const u = `<use x="${x}" y="0" href="#d${c}"/>`;
+      x += DIGITS[c].w * scale;
+      height = Math.max(height, DIGITS[c].h * scale);
+      return u;
+    })
+    .join("");
+  return `<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" width="${x}" height="${height}" viewBox="0 0 ${x} ${height}"><title>${count}</title><defs>${defs}</defs><g>${uses}</g></svg>`;
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const m = url.pathname.match(/^\/@([A-Za-z0-9_.-]{1,40})$/);
+    if (!m) return new Response("divane counter: use /@name", { status: 404 });
+
+    const name = m[1];
+    const allowed = (env.ALLOWED_NAMES || "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (allowed.length && !allowed.includes(name)) return new Response("unknown counter", { status: 403 });
+
+    const initial = Number(env.INITIAL_COUNT || 0);
+    const stub = env.COUNTER.get(env.COUNTER.idFromName(name));
+    const count = url.searchParams.has("peek") ? await stub.peek(initial) : await stub.hit(initial);
+
+    const padding = Math.min(Math.max(parseInt(url.searchParams.get("padding") ?? "7", 10) || 0, 0), 12);
+    const scale = Math.min(Math.max(parseFloat(url.searchParams.get("scale") ?? "0.5") || 0.5, 0.1), 2);
+
+    return new Response(svg(count, padding, scale), {
+      headers: {
+        "content-type": "image/svg+xml; charset=utf-8",
+        "cache-control": "max-age=0, no-cache, no-store, must-revalidate",
+      },
+    });
+  },
+};
