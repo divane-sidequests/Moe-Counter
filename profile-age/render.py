@@ -27,6 +27,7 @@ old = str(days - 1).rjust(len(new), " ")
 
 
 CAPTION = "DAYS ON ANILIST"
+CAP_DROP = 6  # px the text sits below the eyes' centre line
 CAP_SIZE, CAP_SPACING, CAP_COLOUR = 34, 12, (150, 163, 182)
 FONT = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)), "Cinzel.ttf"), CAP_SIZE)
 FONT.set_variation_by_axes([500])
@@ -84,7 +85,7 @@ def caption(img, tick=None):
     x = (img.width - total) / 2
     y = H + CAP_SIZE // 2 + 4
     for ch, w in zip(CAPTION, widths):
-        d.text((x, y), ch, font=FONT, fill=CAP_COLOUR, anchor="lm")
+        d.text((x, y + CAP_DROP), ch, font=FONT, fill=CAP_COLOUR, anchor="lm")
         x += w + CAP_SPACING
     if EYES and tick is not None:
         img.alpha_composite(EYES[tick % len(EYES)], (int(x - CAP_SPACING + EYES_GAP), int(y - EYES_H * EYES_MID)))
