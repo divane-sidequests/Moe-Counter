@@ -2,22 +2,22 @@
 
 Usage: python profile-age/render.py OUT.png
 Each digit sits on its own flip-clock card. The animation shows yesterday's
-number, flips the changed digits over to today's, then holds while the red
-ember in the split slowly pulses. Join date: AniList createdAt 1615107922.
+number, flips the changed digits over to today's, then a soft gleam slides
+across the cards before it loops. Join date: AniList createdAt 1615107922.
 """
 import datetime
 import math
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw
 
 sys.path.insert(0, os.path.dirname(__file__))
 import cards as F  # noqa: E402
 
 JOINED = datetime.datetime.fromtimestamp(1615107922, datetime.timezone.utc).date()
 W, H, MID, TOP, CH = F.W, F.H, F.MID, F.TOP, F.CH
-FT = TOP + 24  # flap top, below the rings
+FT = TOP  # flap top
 XA, XB = F.X0, F.X0 + F.CW
 GAP = -8
 
@@ -72,34 +72,50 @@ def card(ch, ember):
     return cache[key]
 
 
-def pulse(t):
-    return 0.2 + 0.4 * (0.5 - 0.5 * math.cos(2 * math.pi * t))
+def sheen(img, t):
+    """A soft diagonal gleam crossing the cards; t from 0 to 1."""
+    w, h = img.size
+    band = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(band)
+    x = int(-0.4 * w + t * 1.8 * w)
+    for i in range(-70, 71):
+        a = int(34 * (1 - abs(i) / 70) ** 2)
+        d.line([(x + i, 0), (x + i - h * 0.6, h)], fill=a)
+    mask = ImageChops.multiply(band, img.getchannel("A").point(lambda v: 255 if v > 250 else 0))
+    light = Image.new("RGBA", (w, h), (220, 230, 245, 255))
+    light.putalpha(mask)
+    return Image.alpha_composite(img, light)
 
 
 frames, durs = [], []
-for i in range(10):  # yesterday, ember breathing
-    frames.append(strip([card(c, pulse(i / 10)) for c in old]))
-    durs.append(120)
+frames.append(strip([card(c, 0) for c in old]))  # yesterday
+durs.append(900)
 changed = [i for i in range(len(new)) if old[i] != new[i]]
 STEPS = 9
 for s in range(STEPS + 3 * (len(changed) - 1) + 1):  # flip right to left, staggered
     row = []
     for i in range(len(new)):
         if i not in changed:
-            row.append(card(new[i], 0.4))
+            row.append(card(new[i], 0))
             continue
         p = (s - 3 * (len(changed) - 1 - changed.index(i))) / STEPS
         if p <= 0:
-            row.append(card(old[i], 0.4))
+            row.append(card(old[i], 0))
         elif p >= 1:
-            row.append(card(new[i], 0.4))
+            row.append(card(new[i], 0))
         else:
-            row.append(flipframe(card(old[i], 0.4), card(new[i], 0.4), p))
+            row.append(flipframe(card(old[i], 0), card(new[i], 0), p))
     frames.append(strip(row))
     durs.append(45)
-for i in range(24):  # today, slow pulse
-    frames.append(strip([card(c, pulse(0.25 + i / 24)) for c in new]))
-    durs.append(140)
+today = strip([card(c, 0) for c in new])
+frames.append(today)
+durs.append(1400)
+N = 16
+for i in range(1, N):  # a gleam slides across
+    frames.append(sheen(today, i / N))
+    durs.append(50)
+frames.append(today)
+durs.append(2200)
 
 frames[0].save(sys.argv[1], save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=0, blend=0)
 print(f"{days} days, {len(frames)} frames -> {sys.argv[1]}")

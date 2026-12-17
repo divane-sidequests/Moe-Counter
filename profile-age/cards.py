@@ -1,9 +1,9 @@
-"""One flip-clock card per digit, with spiral rings, in the divane theme."""
+"""One flip-clock card per digit in the divane theme (ring styles kept as options)."""
 import sys
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 import os
 TH=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','assets','theme','divane')
-CW,CH,TOP,R=200,270,40,18
+CW,CH,TOP,R=200,270,14,18
 X0=14
 W,H=CW+2*X0,TOP+CH+26
 MID=TOP+int(CH*0.56)
@@ -20,7 +20,7 @@ def grad(y0,y1,c0,c1,mask):
 def band(y0,y1):
     m=Image.new('L',(W,H),0);ImageDraw.Draw(m).rectangle((0,y0,W,y1),fill=255);return m
 
-def card(c,ember=0.5):
+def card(c,ember=0.0,rings='none'):
     im=Image.new('RGBA',(W,H))
     box=(X0,TOP,X0+CW,TOP+CH)
     # drop shadow
@@ -44,12 +44,13 @@ def card(c,ember=0.5):
     im=fill(im,(0,0,0,255),ImageChops.multiply(sh,bot))
     im=fill(im,(0,0,0,255),ImageChops.multiply(m,band(MID,TOP+CH)).point(lambda a:int(a*.18)))
     d=ImageDraw.Draw(im)
-    # split gap with a faint red ember inside
+    # split gap (optionally with a faint red ember inside)
     d.rectangle((X0,MID-2,X0+CW,MID+1),fill=(5,6,8))
-    gl=Image.new('L',(W,H),0);ImageDraw.Draw(gl).line([(X0+10,MID),(X0+CW-10,MID)],fill=255,width=3)
-    im=fill(im,(200,40,44,255),ImageChops.multiply(gl.filter(ImageFilter.GaussianBlur(4)).point(lambda a:min(255,int(a*1.3*ember))),m))
-    d=ImageDraw.Draw(im)
-    d.line([(X0+6,MID),(X0+CW-6,MID)],fill=(int(70+150*ember),int(14+30*ember),int(18+30*ember)),width=1)
+    if ember>0:
+        gl=Image.new('L',(W,H),0);ImageDraw.Draw(gl).line([(X0+10,MID),(X0+CW-10,MID)],fill=255,width=3)
+        im=fill(im,(200,40,44,255),ImageChops.multiply(gl.filter(ImageFilter.GaussianBlur(4)).point(lambda a:min(255,int(a*1.3*ember))),m))
+        d=ImageDraw.Draw(im)
+        d.line([(X0+6,MID),(X0+CW-6,MID)],fill=(int(70+150*ember),int(14+30*ember),int(18+30*ember)),width=1)
     d.line([(X0+2,MID-3),(X0+CW-2,MID-3)],fill=(62,68,80),width=1)
     # hinges
     for hx in (X0-5,X0+CW-3):
@@ -64,19 +65,47 @@ def card(c,ember=0.5):
     d.arc((X0+1,TOP+1,X0+2*R,TOP+2*R),180,270,fill=(78,88,104),width=1)
     d.arc((X0+CW-2*R,TOP+1,X0+CW-1,TOP+2*R),270,360,fill=(78,88,104),width=1)
     d.line([(X0+R,TOP+1),(X0+CW-R,TOP+1)],fill=(78,88,104),width=1)
-    # spiral rings
-    n=6; xs=[X0+CW*(i+.5)/n for i in range(n)]
-    for cx in xs:
-        d.ellipse((cx-6,TOP+6,cx+8,TOP+20),fill=(5,6,8))
-        d.ellipse((cx-5,TOP+16,cx+7,TOP+21),fill=(46,52,62))   # rim highlight under hole
-    sh=Image.new('L',(W,H),0);sdr=ImageDraw.Draw(sh)
-    for cx in xs: sdr.arc((cx-10,TOP-14,cx+8,TOP+40),180,360,fill=255,width=6)
-    im=fill(im,(0,0,0,255),ImageChops.offset(sh,2,3).filter(ImageFilter.GaussianBlur(2)).point(lambda a:int(a*.6)))
-    d=ImageDraw.Draw(im)
-    for cx in xs:
-        bb=(cx-10,TOP-14,cx+8,TOP+40)
-        d.arc(bb,180,360,fill=(30,34,42),width=7)
-        for w,col in ((5,(118,128,142)),(3,(170,180,194)),(1,(236,240,246))):
-            d.arc(bb,185 if w<5 else 180,330 if w==1 else 360,fill=col,width=w)
+    im=RINGS[rings](im)
     return im
 
+
+
+def _hole(d,cx,r):
+    d.ellipse((cx-r,TOP+13-r,cx+r,TOP+13+r),fill=(5,6,8))
+    d.arc((cx-r,TOP+13-r,cx+r,TOP+13+r),20,160,fill=(48,54,64),width=1)
+
+def _loops(im,xs,half_w,top,width,shades,shadow=True):
+    d=ImageDraw.Draw(im)
+    if shadow:
+        sh=Image.new('L',(W,H),0);sd=ImageDraw.Draw(sh)
+        for cx in xs: sd.arc((cx-half_w,TOP-top,cx+half_w,TOP+26+top),180,360,fill=255,width=width+1)
+        im=fill(im,(0,0,0,255),ImageChops.offset(sh,2,3).filter(ImageFilter.GaussianBlur(2)).point(lambda a:int(a*.55)))
+        d=ImageDraw.Draw(im)
+    for cx in xs:
+        bb=(cx-half_w,TOP-top,cx+half_w,TOP+26+top)
+        d.arc(bb,180,360,fill=(24,27,33),width=width+2)
+        for k,col in enumerate(shades):
+            w=max(1,width-2*k)
+            d.arc(bb,180+8*k,360-25*k,fill=col,width=w)
+    return im
+
+def r_none(im): return im
+
+def r_spiral(im):
+    d=ImageDraw.Draw(im);xs=[X0+CW*(i+.5)/6 for i in range(6)]
+    for cx in xs: _hole(d,cx+1,7)
+    return _loops(im,[x+1 for x in xs],9,14,5,[(118,128,142),(170,180,194),(236,240,246)])
+
+def r_binder(im):  # two chunky rings
+    d=ImageDraw.Draw(im);xs=[X0+CW*.3,X0+CW*.7]
+    for cx in xs: _hole(d,cx,9)
+    return _loops(im,xs,16,26,9,[(96,104,118),(150,160,176),(200,208,220),(245,248,252)])
+
+def r_twin(im):  # double wire-o, darker gunmetal
+    d=ImageDraw.Draw(im);xs=[]
+    for i in range(7):
+        c=X0+CW*(i+.5)/7; xs+= [c-4,c+4]
+        d.rounded_rectangle((c-8,TOP+9,c+8,TOP+17),4,fill=(5,6,8))
+    return _loops(im,xs,4,12,3,[(70,76,88),(130,138,150)])
+
+RINGS={'none':r_none,'spiral':r_spiral,'binder':r_binder,'twin':r_twin}
